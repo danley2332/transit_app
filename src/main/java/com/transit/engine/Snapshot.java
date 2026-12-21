@@ -20,13 +20,13 @@ import java.util.List;
  * @param waiting          les clients qui attendent un bus ou un Uber
  * @param publishedAtNanos {@link System#nanoTime()} au moment de la publication
  * @param tickPeriodNanos  durée actuelle d'un tick (plus courte en avance rapide)
+ * @param occupation
  */
-public record Snapshot(long tick, List<VehicleView> vehicles, List<CustomerView> waiting,
-                       Stats stats, long publishedAtNanos, long tickPeriodNanos) {
+public record Snapshot(long tick, List<VehicleView> vehicles, List<CustomerView> waiting, Stats stats, long publishedAtNanos, long tickPeriodNanos, String occupation) {
 
-    public Snapshot {
-        vehicles = List.copyOf(vehicles);
-        waiting = List.copyOf(waiting);
+    /** Ancien constructeur garder pour que le reste du code et les tests compile encore. */
+    public Snapshot(long tick, List<VehicleView> vehicles, List<CustomerView> waiting, Stats stats, long publishedAtNanos, long tickPeriodNanos){
+        this(tick, vehicles, waiting, stats, publishedAtNanos, tickPeriodNanos, null);
     }
 
     /** Prend la photo du monde à la fin d'un tick. Thread du moteur seulement. */
@@ -46,14 +46,31 @@ public record Snapshot(long tick, List<VehicleView> vehicles, List<CustomerView>
             }
         }
         // TODO Q2 (★) : compter les clients en attente par ligne (Map<Integer, Integer>) — voir docs/QUESTIONS.md
-        // TODO Q3 (★) : taux d'occupation moyen des bus et bus le plus chargé — voir docs/QUESTIONS.md
+        // FAIT Q3 (★) : taux d'occupation moyen des bus et bus le plus chargé
+
+        int ttlPassagers =0;
+        int ttlPlaces =0;
+        VehicleView busPlusRem =null;
+        for (VehicleView v : vehicles){
+            if (v.kind() !=VehicleView.Kind.BUS){
+                continue;}
+            ttlPassagers +=v.passengers();
+            ttlPlaces +=v.capacity();
+            if (busPlusRem ==null || v.passengers() > busPlusRem.passengers()){
+                busPlusRem =v;}}
+        int pourcentage =0;
+        if (ttlPlaces >0) {pourcentage =100 * ttlPassagers / ttlPlaces;}
+        String occupation ="Occupation en moyenne: " + pourcentage + " %";
+        if (busPlusRem != null){occupation +=" — plus chargé : " + busPlusRem.id() + " (" + busPlusRem.passengers() + "/" + busPlusRem.capacity() + ")";}
+
+
         int fullBuses = (int) buses.stream().filter(Bus::isFull).count();
         Stats stats = new Stats(metrics.spawned(), customers.size() - inTransit, inTransit, metrics.delivered(),
                 metrics.transfers(), metrics.averageWaitMinutes(), metrics.averageTripMinutes(), fullBuses,
                 metrics.busFares(), metrics.busRevenueCents(), metrics.uberFares(), metrics.uberRevenueCents(),
                 metrics.averageTripPriceCents());
 
-        return new Snapshot(tick, vehicles, waiting, stats, System.nanoTime(), tickPeriodNanos);
+        return new Snapshot(tick, vehicles, waiting, stats, System.nanoTime(), tickPeriodNanos, occupation);
     }
 
     private static CustomerView view(Customer c) {
